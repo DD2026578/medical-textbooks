@@ -378,6 +378,8 @@
 
   /* ---------- 触摸手势 ---------- */
   const isMobile = () => window.innerWidth <= 860;
+  // 浏览器双指放大后，横向拖动用于平移画面，不再触发翻页
+  const pageZoomed = () => !!(window.visualViewport && window.visualViewport.scale > 1.05);
   let touch = null;          // 单指起始状态
   let pinch = false;         // 本手势中包含多指，结束前忽略一切翻页
 
@@ -397,6 +399,7 @@
     const dt = Date.now() - touch.t;
     const startX = touch.x;
     touch = null;
+    if (pageZoomed()) return;
 
     // 横滑翻页（图片可横向平移时不劫持手势）
     const canPanX = view.scrollWidth - view.clientWidth > 4;
