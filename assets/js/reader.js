@@ -443,7 +443,7 @@
       toast(`上次读到第 ${last} 页`, '继续阅读', () => goPage(last), 6500);
     } else if (isMobile() && !localStorage.getItem('medlib.hint')) {
       localStorage.setItem('medlib.hint', '1');
-      setTimeout(() => toast('左右滑动，或轻点页面两侧即可翻页', null, null, 6000), 900);
+      setTimeout(() => toast('左右滑动或轻点页面两侧翻页，双指可放大', null, null, 6000), 900);
     }
   }).catch(() => {
     $('bTitle').textContent = '教材不存在';
