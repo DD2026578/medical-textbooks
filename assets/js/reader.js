@@ -50,8 +50,11 @@
   /* ---------- 缩放 ---------- */
   function applyZoom() {
     if (!meta) return;
-    const availW = Math.max(240, view.clientWidth - 48);
-    const availH = Math.max(240, view.clientHeight - 52);
+    const cs = getComputedStyle(view);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const availW = Math.max(200, view.clientWidth - padX);
+    const availH = Math.max(200, view.clientHeight - padY);
     let w;
     if (zoom === 'fit') w = availW;
     else if (zoom === 'page') w = Math.min(availW, availH * S.ratio);
@@ -83,7 +86,11 @@
       const pre = new Image();
       pre.onload = () => {
         img.src = src;
-        img.onload = () => { img.classList.remove('loading'); card.classList.remove('busy'); };
+        img.onload = () => {
+          img.classList.remove('loading');
+          card.classList.remove('busy');
+          if (zoom === 'fit' || zoom === 'page') applyZoom();   // 滚动条出现后重算可用宽度
+        };
       };
       pre.onerror = () => { card.classList.remove('busy'); img.classList.remove('loading'); };
       pre.src = src;
@@ -369,20 +376,43 @@
     }
   });
 
-  /* ---------- 触摸滑动 ---------- */
-  let tx = 0, ty = 0;
+  /* ---------- 触摸手势 ---------- */
+  const isMobile = () => window.innerWidth <= 860;
+  let touch = null;          // 单指起始状态
+  let pinch = false;         // 本手势中包含多指，结束前忽略一切翻页
+
   view.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) return;
-    tx = e.touches[0].clientX; ty = e.touches[0].clientY;
+    if (e.touches.length > 1) { touch = null; pinch = true; return; }
+    const t = e.touches[0];
+    touch = { x: t.clientX, y: t.clientY, t: Date.now() };
   }, { passive: true });
+
   view.addEventListener('touchend', e => {
-    if (e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - tx;
-    const dy = e.changedTouches[0].clientY - ty;
-    if (Math.abs(dx) > 62 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+    if (e.touches.length > 0) return;          // 还有手指未抬起
+    if (pinch) { pinch = false; touch = null; return; }
+    if (!touch) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touch.x;
+    const dy = t.clientY - touch.y;
+    const dt = Date.now() - touch.t;
+    const startX = touch.x;
+    touch = null;
+
+    // 横滑翻页（图片可横向平移时不劫持手势）
+    const canPanX = view.scrollWidth - view.clientWidth > 4;
+    if (!canPanX && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       goPage(page + (dx < 0 ? 1 : -1));
+      return;
+    }
+    // 轻点左侧 30% / 右侧 30% 翻页
+    if (isMobile() && Math.abs(dx) < 14 && Math.abs(dy) < 14 && dt < 450) {
+      const w = view.clientWidth;
+      if (startX < w * 0.3) goPage(page - 1);
+      else if (startX > w * 0.7) goPage(page + 1);
     }
   }, { passive: true });
+
+  view.addEventListener('touchcancel', () => { touch = null; pinch = false; }, { passive: true });
 
   /* ---------- 启动 ---------- */
   fetch(`data/books/${id}/meta.json`).then(r => r.json()).then(m => {
@@ -408,6 +438,9 @@
     applyZoom();
     if (!fromUrl && last > 1 && last <= m.pages) {
       toast(`上次读到第 ${last} 页`, '继续阅读', () => goPage(last), 6500);
+    } else if (isMobile() && !localStorage.getItem('medlib.hint')) {
+      localStorage.setItem('medlib.hint', '1');
+      setTimeout(() => toast('左右滑动，或轻点页面两侧即可翻页', null, null, 6000), 900);
     }
   }).catch(() => {
     $('bTitle').textContent = '教材不存在';
